@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>झटपट लोड (Zhatpat Load) - APMC मालवाहतूक नेटवर्क</title>
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#065f46" />
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="./css/app.css" />
+</head>
+<body class="pb-24">
+
+  <!-- TOP HEADER -->
+  <header id="mainHeader" class="bg-emerald-800 text-white shadow-md sticky top-0 z-40 transition-colors">
+    <div class="max-w-3xl mx-auto px-3 py-3 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <button id="drawerToggleBtn" onclick="toggleDrawer()" class="hidden p-1.5 rounded-xl bg-white/10 hover:bg-white/20">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+        <div class="bg-amber-400 text-emerald-950 p-2 rounded-xl shadow-sm">
+          <i data-lucide="truck" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 data-i18n="app_name" class="font-extrabold text-base sm:text-lg leading-tight">झटपट लोड</h1>
+          <p class="text-[10px] text-emerald-100 flex items-center gap-1">
+            <span id="liveDot" class="w-2 h-2 rounded-full bg-amber-300 inline-block"></span>
+            <span id="liveLabel" data-i18n="app_tagline">सातारा • सांगली • कोल्हापूर APMC</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <!-- मराठी / English Toggle -->
+        <button id="langToggleBtn" onclick="toggleLanguage()" class="bg-white/15 hover:bg-white/25 text-white border border-white/30 px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold">
+          <span id="langLabel">English</span>
+        </button>
+
+        <button id="adminEntryBtn" onclick="openAdminPinModal()" class="bg-slate-900 text-amber-300 border border-amber-400/40 px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold flex items-center gap-1">
+          <i data-lucide="shield" class="w-3.5 h-3.5"></i>
+          <span data-i18n="admin_short">ॲडमिन</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- SLIDE DRAWER MENU -->
+  <div id="drawerBackdrop" onclick="toggleDrawer()" class="fixed inset-0 bg-black/50 z-50 hidden"></div>
+  <aside id="sideDrawer" class="fixed top-0 left-0 h-full w-72 bg-white z-50 shadow-2xl transform -translate-x-full transition-transform duration-200 flex flex-col">
+    <div class="bg-emerald-800 text-white p-4 flex justify-between items-center">
+      <div>
+        <h2 id="drawerUserName" class="font-extrabold text-sm">वापरकर्ता</h2>
+        <p id="drawerUserSub" class="text-[11px] text-emerald-100"></p>
+      </div>
+      <button onclick="toggleDrawer()" class="p-1 text-white/80">✕</button>
+    </div>
+    <div id="drawerMenuItems" class="p-3 space-y-1.5 flex-1 overflow-y-auto text-xs font-bold"></div>
+    <div class="p-3 border-t">
+      <button onclick="handleLogout()" class="w-full py-2.5 bg-red-50 text-red-700 border border-red-200 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5">
+        <i data-lucide="log-out" class="w-4 h-4"></i>
+        <span data-i18n="logout">बाहेर पडा</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 text-white px-4 py-2 rounded-full text-xs font-bold shadow-xl whitespace-nowrap"></div>
+
+  <!-- MAIN CONTENT -->
+  <main class="max-w-3xl mx-auto p-3.5 space-y-4">
+    <div id="globalBroadcastBanner" class="hidden"></div>
+
+    <!-- 1. AUTH SECTION -->
+    <section id="authSection" class="space-y-4">
+      <div class="grid grid-cols-3 bg-white p-1.5 rounded-2xl border shadow-sm">
+        <button onclick="switchAuthTab('login')" id="tab_login" data-i18n="login_tab" class="py-2.5 text-xs font-bold rounded-xl bg-emerald-700 text-white">लॉगिन करा</button>
+        <button onclick="switchAuthTab('register')" id="tab_register" data-i18n="register_tab" class="py-2.5 text-xs font-bold rounded-xl text-slate-600">नवीन नोंदणी</button>
+        <button onclick="switchAuthTab('status')" id="tab_status" data-i18n="status_tab" class="py-2.5 text-xs font-bold rounded-xl text-slate-600">स्थिती पहा</button>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <form id="card_login" onsubmit="handleLogin(event)" class="bg-white p-5 rounded-2xl border shadow-sm space-y-3.5">
+        <h2 data-i18n="login_title" class="font-extrabold text-lg">व्यापारी व ड्रायव्हर लॉगिन</h2>
+        <input id="loginId" required placeholder="User ID (उदा. T101 / D201)" class="w-full px-3.5 py-3 rounded-xl border uppercase font-extrabold text-sm" />
+        <div class="relative">
+          <input id="loginPass" type="password" inputmode="numeric" required placeholder="४ अंकी पासवर्ड" class="w-full px-3.5 py-3 pr-10 rounded-xl border font-extrabold text-sm" />
+          <button type="button" onclick="togglePassVisibility()" class="absolute right-3 top-3.5 text-slate-500"><i data-lucide="eye" class="w-4 h-4"></i></button>
+        </div>
+        <label class="flex items-center gap-2 text-xs font-bold text-slate-600">
+          <input type="checkbox" id="savePassCheck" class="accent-emerald-700" />
+          <span data-i18n="remember_me">माझा User ID सेव्ह ठेवा</span>
+        </label>
+        <button type="submit" data-i18n="login_btn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold py-3 rounded-xl shadow">लॉगिन करा</button>
+      </form>
+
+      <!-- REGISTER + KYC FORM (ONE FIELD PER SCREEN WIZARD) -->
+      <form id="card_register" onsubmit="handleRegister(event)" class="hidden bg-white p-5 rounded-2xl border shadow-sm space-y-4">
+        <div class="flex justify-between items-center">
+          <h2 data-i18n="register_title" class="font-extrabold text-base">नवीन नोंदणी व KYC</h2>
+          <span class="wizard-step-label text-xs font-extrabold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">पायरी 1 / 10</span>
+        </div>
+        <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+          <div class="wizard-progress-bar h-full bg-emerald-600 transition-all duration-200" style="width: 10%"></div>
+        </div>
+
+        <input type="hidden" id="regRole" value="trader" />
+
+        <!-- Step 1: Role -->
+        <div class="wizard-step active space-y-3 py-2">
+          <label class="block text-sm font-extrabold text-slate-800">१. तुम्ही कोण आहात? (प्रकार निवडा) *</label>
+          <div class="grid grid-cols-1 gap-2.5">
+            <button type="button" onclick="setRegRole('trader')" id="roleBtn_trader" data-i18n="role_trader" class="py-3.5 rounded-xl border-2 border-emerald-600 bg-emerald-50 font-extrabold text-sm">व्यापारी / अडते</button>
+            <button type="button" onclick="setRegRole('driver')" id="roleBtn_driver" data-i18n="role_driver" class="py-3.5 rounded-xl border-2 border-slate-200 font-extrabold text-sm">ड्रायव्हर / गाडी मालक</button>
+          </div>
+        </div>
+
+        <!-- Step 2: District -->
+        <div class="wizard-step space-y-2.5 py-2">
+          <label class="block text-sm font-extrabold text-slate-800">२. तुमचा जिल्हा निवडा *</label>
+          <select id="regDistrict" required onchange="updateMarketDropdown('regDistrict', 'regMarket')" class="w-full px-3.5 py-3.5 rounded-xl border text-sm font-bold bg-white">
+            <option value="">जिल्हा निवडा *</option>
+            <option value="सातारा">सातारा</option>
+            <option value="सांगली">सांगली</option>
+            <option value="कोल्हापूर">कोल्हापूर</option>
+          </select>
+        </div>
+
+        <!-- Step 3: APMC Market -->
+        <div class="wizard-step space-y-2.5 py-2">
+          <label class="block text-sm font-extrabold text-slate-800">३. तुमची बाजार समिती (APMC) निवडा *</label>
+          <select id="regMarket" required class="w-full px-3.5 py-3.5 rounded-xl border text-sm font-bold bg-white">
+            <option value="">बाजार समिती (APMC) *</option>
+          </select>
+        </div>
+
+        <!-- Step 4: Full Name -->
+        <div class="wizard-step space-y-2.5 py-2">
+          <label class="block text-sm font-extrabold text-slate-800">४. तुमचे पूर्ण नाव टाका *</label>
+          <input id="regName" required placeholder="उदा. राजेश पाटील" class="w-full px-3.5 py-3.5 rounded-xl border text-sm font-bold" />
+        </div>
+
+        <!-- Step 5: Mobile -->
+        <div class="wizard-step space-y-2.5 py-2">
+          <label class="block text-sm font-extrabold text-slate-800">५. तुमचा WhatsApp मोबाईल नंबर *</label>
+          <input id="regMobile" type="tel" inputmode="numeric" required maxlength="10" pattern="[0-9]{10}" placeholder="१० अंकी मोबाईल नंबर" class="w-full px-3.5 py-3.5 rounded-xl border text-sm font-bold tracking-wider" />
+          <input id="regAltMobile" type="tel" inputmode="numeric" maxlength="10" placeholder="पर्यायी नंबर (ऐच्छिक)" class="w-full px-3.5 py-2.5 rounded-xl border text-xs" />
+        </div>
+
+        <!-- Step 6: Firm or Vehicle -->
+        <div class="wizard-step space-y-2.5 py-2">
+          <label class="block text-sm font-extrabold text-slate-800">६. पेढीचे नाव किंवा गाडी नंबर *</label>
+          <input id="regFirm" required placeholder="उदा. श्री गणेश ट्रेडर्स किंवा MH-50-AB-1234" class="w-full px-3.5 py-3.5 rounded-xl border text-sm font-bold uppercase" />
+        </div>
+
+        <!-- Step 7: Gala or Vehicle Type -->
+        <div class="wizard-step space-y-2.5 py-2">
+          <label class="block text-sm font-extrabold text-slate-800">७. गाळा क्र. किंवा गाडी प्रकार *</label>
+          <input id="regGalaOrType" required placeholder="उदा. गाळा ४२ किंवा बोलेरो पिकअप / आयशर" class="w-full px-3.5 py-3.5 rounded-xl border text-sm font-bold" />
+        </div>
+
+        <!-- Step 8: Referral Code -->
+        <div class="wizard-step space-y-2.5 py-2">
+          <label class="block text-sm font-extrabold text-slate-800">८. रेफरल कोड (ऐच्छिक)</label>
+          <input id="regReferralCode" placeholder="🎁 ड्रायव्हर ID उदा. D201 (नसल्यास पुढे जा)" class="w-full px-3.5 py-3.5 rounded-xl border border-emerald-300 bg-emerald-50/40 uppercase text-sm font-bold" />
+        </div>
+
+        <!-- Step 9: KYC Number & Doc 1 -->
+        <div class="wizard-step space-y-3 py-2">
+          <label class="block text-sm font-extrabold text-amber-900">९. KYC परवाना / DL नंबर व फोटो *</label>
+          <input id="kycDocNumber" required placeholder="APMC परवाना क्र. किंवा DL नंबर *" class="w-full px-3.5 py-3 rounded-xl border bg-white text-sm font-bold" />
+          <label class="block bg-amber-50 p-3 rounded-xl border border-amber-200">
+            <span class="font-bold text-xs text-amber-900 block mb-1.5">परवाना / DL व RC फोटो अपलोड करा *</span>
+            <input id="kycFile1" type="file" accept="image/*,.pdf" required class="w-full text-xs" />
+          </label>
+          <label class="block bg-slate-50 p-2.5 rounded-xl border">
+            <span class="font-bold text-[11px] text-slate-700 block mb-1">कागदपत्र मुदत तारीख / विमा / PUC Expiry (ऐच्छिक — १५ दिवस आधी अलर्ट मिळेल)</span>
+            <input id="kycExpiryDate" type="date" class="w-full px-3 py-2 border rounded-xl bg-white text-xs font-bold" />
+          </label>
+        </div>
+
+        <!-- Step 10: Doc 2 & Terms -->
+        <div class="wizard-step space-y-3 py-2">
+          <label class="block text-sm font-extrabold text-slate-800">१०. आधार कार्ड / विमा फोटो व संमती</label>
+          <label class="block bg-slate-50 p-3 rounded-xl border">
+            <span class="font-bold text-xs text-slate-700 block mb-1.5">आधार कार्ड / विमा फोटो (ऐच्छिक)</span>
+            <input id="kycFile2" type="file" accept="image/*,.pdf" class="w-full text-xs" />
+          </label>
+          <label class="flex items-start gap-2.5 text-xs text-slate-700 font-bold bg-emerald-50 p-3 rounded-xl border border-emerald-200">
+            <input type="checkbox" required class="mt-0.5 accent-emerald-700 w-4 h-4" />
+            <span>माझी सर्व माहिती व कागदपत्रे खरी असून मी झटपट लोडच्या अटी मान्य करतो.</span>
+          </label>
+        </div>
+
+        <!-- Wizard Navigation Buttons -->
+        <div class="flex gap-2 pt-2 border-t">
+          <button type="button" onclick="wizardPrev('card_register')" class="wizard-prev-btn hidden px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-extrabold rounded-xl text-xs">← मागे</button>
+          <button type="button" onclick="wizardNext('card_register')" class="wizard-next-btn flex-1 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold py-3 rounded-xl text-sm shadow">पुढे जा →</button>
+          <button type="submit" id="regSubmitBtn" data-i18n="submit_reg" class="wizard-submit-btn hidden flex-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold py-3 rounded-xl text-sm shadow">नोंदणी व KYC अर्ज पाठवा ✓</button>
+        </div>
+      </form>
+
+      <!-- STATUS CHECK -->
+      <div id="card_status" class="hidden bg-white p-5 rounded-2xl border shadow-sm space-y-3">
+        <h2 data-i18n="status_title" class="font-extrabold text-lg">नोंदणी स्थिती पहा</h2>
+        <div class="flex gap-2">
+          <input id="statusMobile" type="tel" inputmode="numeric" maxlength="10" placeholder="नोंदणीकृत मोबाईल नंबर" class="flex-1 px-3.5 py-2.5 rounded-xl border font-bold text-sm" />
+          <button onclick="handleCheckStatus()" class="bg-emerald-700 text-white px-4 rounded-xl font-bold text-xs">तपासा</button>
+        </div>
+        <div id="statusResultBox" class="hidden p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs space-y-1"></div>
+      </div>
+    </section>
+
+    <!-- 2. TRADER WORKSPACE -->
+    <section id="traderSection" class="hidden space-y-4">
+      <div id="traderContent"></div>
+    </section>
+
+    <!-- 3. DRIVER WORKSPACE -->
+    <section id="driverSection" class="hidden space-y-4">
+      <div id="driverContent"></div>
+    </section>
+
+    <!-- 4. ADMIN WORKSPACE -->
+    <section id="adminSection" class="hidden space-y-4">
+      <div id="adminContent"></div>
+    </section>
+
+  </main>
+
+  <!-- MOBILE BOTTOM NAVIGATION BAR -->
+  <nav id="bottomNav" class="hidden fixed bottom-0 left-0 right-0 bg-white border-t shadow-lg z-40">
+    <div id="bottomNavGrid" class="max-w-3xl mx-auto grid px-2 py-1.5 gap-1"></div>
+  </nav>
+
+  <!-- MAP PICKER MODAL -->
+  <div id="mapPickerModal" class="modal-overlay fixed inset-0 bg-black/70 z-50 hidden p-3">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-4 space-y-3 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 id="mapPickerTitle" class="font-extrabold text-sm">मॅपवर लोकेशन निवडा</h3>
+        <button type="button" onclick="closeMapPicker()" class="text-slate-500 font-bold">✕</button>
+      </div>
+      <div id="mapQuickCities" class="flex flex-wrap gap-1.5"></div>
+      <div id="pickerMapCanvas" class="w-full h-60 rounded-xl border border-slate-300"></div>
+      <div class="flex gap-2">
+        <input id="pickedPlaceName" placeholder="ठिकाणाचे नाव..." class="flex-1 px-3 py-2 border rounded-xl text-xs font-bold" />
+        <button type="button" onclick="confirmMapPick()" class="bg-emerald-700 text-white px-4 py-2 rounded-xl text-xs font-extrabold">पक्के करा ✓</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIVE TRACKING MODAL -->
+  <div id="trackModal" class="modal-overlay fixed inset-0 bg-black/70 z-50 hidden p-3">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-4 space-y-3 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 pulse-dot"></span>
+          <h3 class="font-extrabold text-sm">लाईव्ह Google Map ट्रॅकिंग</h3>
+        </div>
+        <button onclick="closeLiveTrackModal()" class="text-slate-500 font-bold">✕</button>
+      </div>
+      <div id="trackInfoHeader" class="bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl text-xs space-y-0.5"></div>
+      <div id="liveTrackMapCanvas" class="w-full h-60 rounded-xl border border-slate-300"></div>
+      <div id="trackActionButtons" class="grid grid-cols-2 gap-2"></div>
+    </div>
+  </div>
+
+  <!-- ADMIN UPI WALLET RECHARGE MODAL -->
+  <div id="rechargeModal" class="modal-overlay fixed inset-0 bg-black/60 z-50 hidden p-4">
+    <form onsubmit="submitUpiRechargeRequest(event)" class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-extrabold text-sm">वॉलेट रिचार्ज (Admin UPI)</h3>
+        <button type="button" onclick="closeRechargeModal()" class="text-slate-400 font-bold">✕</button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2">
+        <button type="button" onclick="document.getElementById('rechargeAmountInp').value=100" class="py-2 border rounded-xl text-xs font-extrabold hover:bg-emerald-50">₹100</button>
+        <button type="button" onclick="document.getElementById('rechargeAmountInp').value=200" class="py-2 border rounded-xl text-xs font-extrabold hover:bg-emerald-50">₹200</button>
+        <button type="button" onclick="document.getElementById('rechargeAmountInp').value=500" class="py-2 border rounded-xl text-xs font-extrabold hover:bg-emerald-50">₹500</button>
+      </div>
+
+      <input id="rechargeAmountInp" type="number" inputmode="numeric" min="50" required value="200" placeholder="रक्कम ₹" class="w-full px-3.5 py-2.5 border rounded-xl font-extrabold text-base text-center" />
+
+      <div class="bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl flex justify-between items-center text-[11px]">
+        <div>
+          <p class="text-slate-500 font-semibold">Admin UPI ID:</p>
+          <p id="displayAdminUpiId" class="font-extrabold text-emerald-900">zhatpatload@upi</p>
+        </div>
+        <button type="button" onclick="copyAdminUpiId()" class="bg-white border border-emerald-300 text-emerald-800 px-2.5 py-1 rounded-lg font-bold">कॉपी</button>
+      </div>
+
+      <button type="button" id="autoGatewayBtn" onclick="startAutoGatewayRecharge()" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white py-3 rounded-xl font-extrabold text-xs shadow flex items-center justify-center gap-1.5">
+        <i data-lucide="zap" class="w-4 h-4"></i>
+        <span>⚡ ऑटोमॅटिक UPI रिचार्ज (त्वरित बॅलन्स अपडेट)</span>
+      </button>
+
+      <div class="relative flex items-center py-0.5">
+        <div class="flex-grow border-t border-slate-200"></div>
+        <span class="flex-shrink mx-2 text-[10px] font-bold text-slate-400">किंवा थेट Admin UPI</span>
+        <div class="flex-grow border-t border-slate-200"></div>
+      </div>
+
+      <button type="button" onclick="redirectToUpiApp()" class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2.5 rounded-xl font-extrabold text-xs shadow flex items-center justify-center gap-1.5">
+        <i data-lucide="smartphone" class="w-4 h-4"></i>
+        <span>१. UPI App उघडून पेमेंट करा (GPay / PhonePe)</span>
+      </button>
+
+      <div class="border-t pt-2.5 space-y-2">
+        <label class="block text-[11px] font-bold text-slate-700">२. पेमेंट झाल्यावर १२-अंकी UTR / Ref No. टाका:</label>
+        <input id="rechargeUtrInp" required minlength="6" maxlength="24" placeholder="उदा. 432198765432" class="w-full px-3 py-2 border rounded-xl text-xs font-extrabold uppercase tracking-wider" />
+        <button type="submit" id="upiRechargeSubmitBtn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white py-2.5 rounded-xl font-extrabold text-xs">पेमेंट कन्फर्म करा ✓</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ADMIN PIN MODAL -->
+  <div id="pinModal" class="modal-overlay fixed inset-0 bg-black/60 z-50 hidden p-4">
+    <form onsubmit="verifyAdminPin(event)" class="bg-white rounded-2xl max-w-xs w-full p-5 space-y-3 text-center shadow-2xl">
+      <h3 class="font-extrabold">ॲडमिन PIN टाका</h3>
+      <input id="adminPinField" type="password" inputmode="numeric" required placeholder="••••" class="w-full text-center text-xl py-2.5 border rounded-xl font-bold tracking-widest" />
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="closeModal('pinModal')" class="py-2.5 bg-slate-100 rounded-xl text-xs font-bold">रद्द</button>
+        <button type="submit" class="py-2.5 bg-slate-900 text-amber-300 rounded-xl text-xs font-extrabold">प्रवेश करा</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- KYC DOCUMENT VERIFICATION MODAL (ADMIN) -->
+  <div id="kycVerifyModal" class="modal-overlay fixed inset-0 bg-black/75 z-50 hidden p-3 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-4 space-y-3 shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2.5 sticky top-0 bg-white z-10">
+        <div>
+          <h3 class="font-extrabold text-sm text-slate-900">📄 KYC कागदपत्रे व्हेरिफिकेशन</h3>
+          <p class="text-[11px] text-slate-500">सर्व कागदपत्रे व्हेरिफाय झाल्यावरच सदस्य मंजूर होईल</p>
+        </div>
+        <button type="button" onclick="closeModal('kycVerifyModal')" class="text-slate-500 font-extrabold px-2 py-1">✕</button>
+      </div>
+      <div id="kycVerifyBody" class="space-y-3 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- DRIVER PROFILE & VEHICLE PHOTOS MODAL (FOR TRADERS) -->
+  <div id="driverProfileModal" class="modal-overlay fixed inset-0 bg-black/75 z-50 hidden p-3 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-4 space-y-3 shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2.5 sticky top-0 bg-white z-10">
+        <div>
+          <h3 class="font-extrabold text-sm text-slate-900">🚛 ड्रायव्हर प्रोफाईल व गाडीचे फोटो</h3>
+          <p class="text-[11px] text-slate-500">गाडीच्या सर्व बाजूंचे फोटो व ड्रायव्हर माहिती तपासा</p>
+        </div>
+        <button type="button" onclick="closeModal('driverProfileModal')" class="text-slate-500 font-extrabold px-2 py-1">✕</button>
+      </div>
+      <div id="driverProfileBody" class="space-y-3 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- DIGITAL PDF BILTY (LR) MODAL -->
+  <div id="lrPdfModal" class="modal-overlay fixed inset-0 bg-black/75 z-50 hidden p-3 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-4 space-y-3 shadow-2xl my-auto max-h-[92vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2 no-print">
+        <h3 class="font-extrabold text-sm text-emerald-900">🖨️ अधिकृत डिजिटल बिल्टी (PDF LR)</h3>
+        <button type="button" onclick="closeModal('lrPdfModal')" class="text-slate-500 font-extrabold px-2">✕</button>
+      </div>
+      <div id="lrPdfBody" class="space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- 1-5 STAR RATING MODAL -->
+  <div id="ratingModal" class="modal-overlay fixed inset-0 bg-black/70 z-50 hidden p-4">
+    <form onsubmit="submitUserRating(event)" class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 text-center shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-extrabold text-sm text-slate-900">⭐ ट्रिप रेटिंग द्या (१ ते ५ स्टार)</h3>
+        <button type="button" onclick="closeModal('ratingModal')" class="text-slate-500 font-bold">✕</button>
+      </div>
+      <input type="hidden" id="rateLoadId" />
+      <input type="hidden" id="rateeUserId" />
+      <p class="text-xs text-slate-600">कोणाला रेटिंग: <b id="rateTargetTitle" class="text-slate-900"></b></p>
+      <div class="flex justify-center gap-2 py-1">
+        <button type="button" id="starBtn_1" onclick="setRatingStars(1)" class="text-3xl text-amber-400">★</button>
+        <button type="button" id="starBtn_2" onclick="setRatingStars(2)" class="text-3xl text-amber-400">★</button>
+        <button type="button" id="starBtn_3" onclick="setRatingStars(3)" class="text-3xl text-amber-400">★</button>
+        <button type="button" id="starBtn_4" onclick="setRatingStars(4)" class="text-3xl text-amber-400">★</button>
+        <button type="button" id="starBtn_5" onclick="setRatingStars(5)" class="text-3xl text-amber-400">★</button>
+      </div>
+      <input id="rateCommentInp" placeholder="अनुभव लिहा (उदा. वेळेवर पोहोचले / भाडे वेळेवर मिळाले)" class="w-full px-3 py-2 border rounded-xl text-xs" />
+      <button type="submit" class="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 py-2.5 rounded-xl text-xs font-extrabold shadow">रेटिंग सबमिट करा ✓</button>
+    </form>
+  </div>
+
+  <!-- FARE SETTLEMENT (ADVANCE & BALANCE) MODAL -->
+  <div id="fareSettlementModal" class="modal-overlay fixed inset-0 bg-black/70 z-50 hidden p-4">
+    <form onsubmit="submitFareSettlement(event)" class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-extrabold text-sm text-slate-900">💰 ॲडव्हान्स व बाकी भाडे नोंद</h3>
+        <button type="button" onclick="closeModal('fareSettlementModal')" class="text-slate-500 font-bold">✕</button>
+      </div>
+      <input type="hidden" id="fareSettleLoadId" />
+      <p class="text-xs text-slate-600">ठरलेले एकूण भाडे: <b id="fareSettleTotalLbl" class="text-emerald-800 text-sm">₹0</b></p>
+      <div>
+        <label class="block text-[11px] font-bold text-slate-700 mb-1">दिलेला ॲडव्हान्स (डिझेल / खर्च ₹):</label>
+        <input id="fareSettleAdvInp" type="number" inputmode="numeric" min="0" required class="w-full px-3 py-2 border rounded-xl text-sm font-extrabold" />
+      </div>
+      <div>
+        <label class="block text-[11px] font-bold text-slate-700 mb-1">पेमेंट पद्धत:</label>
+        <select id="fareSettleModeSel" class="w-full px-3 py-2 border rounded-xl text-xs font-bold bg-white">
+          <option value="Cash">रोख (Cash)</option>
+          <option value="UPI">UPI / PhonePe / GPay</option>
+          <option value="Bank">बँक ट्रान्सफर</option>
+        </select>
+      </div>
+      <button type="submit" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white py-2.5 rounded-xl text-xs font-extrabold shadow">नोंद सेव्ह करा ✓</button>
+    </form>
+  </div>
+
+  <!-- CANCEL LOAD WITH REASON MODAL -->
+  <div id="cancelLoadModal" class="modal-overlay fixed inset-0 bg-black/70 z-50 hidden p-4">
+    <form onsubmit="submitCancelLoad(event)" class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-extrabold text-sm text-red-700">❌ लोड रद्द करण्याचे कारण निवडा</h3>
+        <button type="button" onclick="closeModal('cancelLoadModal')" class="text-slate-500 font-bold">✕</button>
+      </div>
+      <input type="hidden" id="cancelLoadIdInp" />
+      <p class="text-[11px] text-slate-600">लोड रद्द करण्यासाठी कारण निवडणे बंधनकारक आहे. याची नोंद ॲडमिनला दिसेल:</p>
+      <select id="cancelReasonSel" required class="w-full px-3 py-2.5 border rounded-xl text-xs font-bold bg-white">
+        <option value="माल अद्याप तयार नाही">माल अद्याप तयार नाही</option>
+        <option value="भाड्यावर एकमत झाले नाही">भाड्यावर एकमत झाले नाही</option>
+        <option value="गाडी बिघाड / ड्रायव्हर उपलब्ध नाही">गाडी बिघाड / ड्रायव्हर उपलब्ध नाही</option>
+        <option value="पाऊस / बाजार बंद">पाऊस / बाजार बंद</option>
+        <option value="इतर कारण">इतर कारण</option>
+      </select>
+      <input id="cancelReasonOther" placeholder="अतिरिक्त टीप (ऐच्छिक)" class="w-full px-3 py-2 border rounded-xl text-xs" />
+      <button type="submit" class="w-full bg-red-600 hover:bg-red-700 text-white py-2.5 rounded-xl text-xs font-extrabold shadow">लोड रद्द करा ✕</button>
+    </form>
+  </div>
+
+
+  <!-- WEIGHBRIDGE / DHARAMKANTA SLIP MODAL -->
+  <div id="weighbridgeModal" class="modal-overlay fixed inset-0 bg-black/70 z-50 hidden p-4">
+    <form onsubmit="submitWeighbridgeSlip(event)" class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-extrabold text-sm text-emerald-900">⚖️ धर्मकाटा / वजन काटा पावती</h3>
+        <button type="button" onclick="closeModal('weighbridgeModal')" class="text-slate-500 font-bold">✕</button>
+      </div>
+      <input type="hidden" id="wbLoadIdInp" />
+      <div class="grid grid-cols-3 gap-2 text-xs">
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 mb-1">भरलेली गाडी (Gross kg)</label>
+          <input id="wbGrossInp" type="number" inputmode="numeric" min="0" oninput="calcWeighbridgeNet()" placeholder="उदा. 4200" class="w-full px-2.5 py-2 border rounded-xl font-extrabold" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-slate-600 mb-1">रिकामी गाडी (Tare kg)</label>
+          <input id="wbTareInp" type="number" inputmode="numeric" min="0" oninput="calcWeighbridgeNet()" placeholder="उदा. 2400" class="w-full px-2.5 py-2 border rounded-xl font-extrabold" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-bold text-emerald-800 mb-1">निव्वळ माल (Net kg)</label>
+          <input id="wbNetInp" type="number" inputmode="numeric" min="0" required placeholder="उदा. 1800" class="w-full px-2.5 py-2 border border-emerald-400 bg-emerald-50 rounded-xl font-extrabold text-emerald-950" />
+        </div>
+      </div>
+      <label class="block bg-slate-50 p-2.5 rounded-xl border text-xs">
+        <span class="font-bold text-slate-700 block mb-1">📸 धर्मकाटा पावतीचा फोटो अपलोड करा (ऐच्छिक):</span>
+        <input id="wbPhotoFileInp" type="file" accept="image/*" capture="environment" class="w-full text-xs" />
+      </label>
+      <button type="submit" id="wbSubmitBtn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white py-2.5 rounded-xl text-xs font-extrabold shadow">धर्मकाटा पावती सेव्ह करा ✓</button>
+    </form>
+  </div>
+
+  <!-- PARTY MONTHLY LEDGER MODAL -->
+  <div id="partyLedgerModal" class="modal-overlay fixed inset-0 bg-black/75 z-50 hidden p-3 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-4 space-y-3 shadow-2xl my-auto max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2 sticky top-0 bg-white z-10">
+        <div>
+          <h3 class="font-extrabold text-sm text-emerald-900">📒 मासिक पार्टी लेजर (Party Ledger)</h3>
+          <p class="text-[11px] text-slate-500">एकूण भाडे, दिलेला ॲडव्हान्स व बाकी हिशोब</p>
+        </div>
+        <button type="button" onclick="closeModal('partyLedgerModal')" class="text-slate-500 font-extrabold px-2">✕</button>
+      </div>
+      <div id="partyLedgerBody" class="space-y-2.5 text-xs"></div>
+    </div>
+  </div>
+
+
+  <!-- LOCAL DRIVER NEW LOAD ALERT POPUP MODAL -->
+  <div id="driverLoadAlertModal" class="modal-overlay fixed inset-0 bg-black/75 z-50 hidden p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-2xl border-2 border-emerald-600">
+      <div class="flex justify-between items-center border-b pb-2">
+        <div class="flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full bg-amber-500 pulse-dot inline-block"></span>
+          <h3 class="font-extrabold text-sm text-emerald-950">🔔 नवीन स्थानिक लोड अलर्ट!</h3>
+        </div>
+        <button type="button" onclick="rejectCurrentAlertLoad()" class="text-slate-400 font-extrabold px-1.5">✕</button>
+      </div>
+      <div id="driverLoadAlertBody" class="space-y-2.5 text-xs"></div>
+    </div>
+  </div>
+
+
+  <!-- TRADER LOAD UPDATE NOTIFICATION POPUP MODAL -->
+  <div id="traderUpdateAlertModal" class="modal-overlay fixed inset-0 bg-black/75 z-50 hidden p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 space-y-3 shadow-2xl border-2 border-amber-500">
+      <div class="flex justify-between items-center border-b pb-2">
+        <div class="flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full bg-emerald-500 pulse-dot inline-block"></span>
+          <h3 class="font-extrabold text-sm text-emerald-950">🔔 लोड अपडेट नोटिफिकेशन!</h3>
+        </div>
+        <button type="button" onclick="closeTraderAlertModal()" class="text-slate-400 font-extrabold px-1.5">✕</button>
+      </div>
+      <div id="traderUpdateAlertBody" class="space-y-2.5 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- ADMIN USER PROFILE EDIT & WALLET ADJUST MODAL (v47) -->
+  <div id="editUserProfileModal" class="modal-overlay fixed inset-0 bg-black/75 z-50 hidden p-3 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 space-y-3.5 shadow-2xl my-auto max-h-[92vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2">
+        <div>
+          <h3 class="font-extrabold text-sm text-slate-900">✏️ सदस्य प्रोफाईल एडिट व वॉलेट ॲडजस्ट</h3>
+          <p id="editUserSubLbl" class="text-[11px] text-slate-500">सदस्य माहिती दुरुस्ती</p>
+        </div>
+        <button type="button" onclick="closeModal('editUserProfileModal')" class="text-slate-500 font-bold">✕</button>
+      </div>
+
+      <form onsubmit="submitAdminUserProfileEdit(event)" class="space-y-2.5 text-xs">
+        <input type="hidden" id="editUserUuidInp" />
+        <input type="hidden" id="editUserRoleInp" />
+
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 mb-0.5">पूर्ण नाव *</label>
+          <input id="editUserNameInp" required class="w-full px-3 py-2 border rounded-xl font-bold text-xs" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 mb-0.5">मोबाईल (१० अंकी) *</label>
+            <input id="editUserMobileInp" type="tel" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" required class="w-full px-3 py-2 border rounded-xl font-bold text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold text-slate-700 mb-0.5">जिल्हा *</label>
+            <select id="editUserDistrictInp" onchange="updateMarketDropdown('editUserDistrictInp', 'editUserMarketInp')" class="w-full px-2.5 py-2 border rounded-xl font-bold text-xs bg-white">
+              <option value="सातारा">सातारा</option>
+              <option value="सांगली">सांगली</option>
+              <option value="कोल्हापूर">कोल्हापूर</option>
+              <option value="पुणे">पुणे</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-bold text-slate-700 mb-0.5">APMC बाजार समिती *</label>
+          <select id="editUserMarketInp" class="w-full px-2.5 py-2 border rounded-xl font-bold text-xs bg-white"></select>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label id="editFirmLbl" class="block text-[11px] font-bold text-slate-700 mb-0.5">गाडी क्र. / पेढी *</label>
+            <input id="editUserFirmInp" required class="w-full px-3 py-2 border rounded-xl font-extrabold uppercase text-xs" />
+          </div>
+          <div>
+            <label id="editTypeLbl" class="block text-[11px] font-bold text-slate-700 mb-0.5">गाडी प्रकार / गाळा</label>
+            <input id="editUserTypeInp" class="w-full px-3 py-2 border rounded-xl font-bold text-xs" />
+          </div>
+        </div>
+
+        <div id="editPassExtendRow" class="bg-blue-50 border border-blue-200 p-2.5 rounded-xl">
+          <label class="block text-[11px] font-extrabold text-blue-950 mb-1">⏳ ड्रायव्हर मंथली पास मुदत वाढवा (ऐच्छिक):</label>
+          <select id="editExtendPassDaysSel" class="w-full px-2.5 py-2 border rounded-xl bg-white text-xs font-bold">
+            <option value="0">मुदत बदलू नका</option>
+            <option value="7">+7 दिवस पास वाढवा</option>
+            <option value="15">+15 दिवस पास वाढवा</option>
+            <option value="30">+30 दिवस पास वाढवा</option>
+          </select>
+        </div>
+
+        <button type="submit" id="saveUserProfileBtn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white py-2.5 rounded-xl font-extrabold text-xs shadow">प्रोफाईल बदल सेव्ह करा ✓</button>
+      </form>
+
+      <form onsubmit="submitAdminWalletAdjustment(event)" class="border-t pt-3 space-y-2 text-xs bg-amber-50/60 p-3 rounded-xl border border-amber-200">
+        <div class="flex justify-between items-center">
+          <span class="font-extrabold text-amber-950">💰 मॅन्युअल वॉलेट ॲडजस्टमेंट</span>
+          <span class="text-[11px] font-bold text-slate-700">सध्याचा बॅलन्स: <b id="editUserWalletBalLbl" class="text-emerald-900">₹0</b></span>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="editWalletDeltaInp" type="number" step="1" required placeholder="उदा. 200 किंवा -50" class="px-3 py-2 border rounded-xl bg-white font-extrabold text-xs" />
+          <input id="editWalletReasonInp" required placeholder="कारण (उदा. बोनस / दुरुस्ती)" class="px-3 py-2 border rounded-xl bg-white font-bold text-xs" />
+        </div>
+        <button type="submit" id="adjustUserWalletBtn" class="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 py-2 rounded-xl font-extrabold text-xs shadow">वॉलेट बॅलन्स अपडेट करा ✓</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODULAR SCRIPTS -->
+  <script src="./js/config.js"></script>
+  <script src="./js/locations-weights.js"></script>
+  <script src="./js/lang.js"></script>
+  <script src="./js/security.js"></script>
+  <script src="./js/map-service.js"></script>
+  <script src="./js/wallet.js"></script>
+  <script src="./js/trader-ui.js"></script>
+  <script src="./js/driver-ui.js"></script>
+  <script src="./js/admin-ui.js"></script>
+  <script src="./js/main.js"></script>
+</body>
+</html>
